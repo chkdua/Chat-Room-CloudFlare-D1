@@ -1,0 +1,322 @@
+<!--FRONTED-->
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width,initial-scale=1">
+	<link rel="shortcut icon" href="icon.png" />
+	<title>Chatroom</title>
+	<script src="https://cdn.tailwindcss.com"></script>
+	<script>
+	tailwind.config={darkMode:"class"}
+	</script>
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-200 h-screen overflow-hidden">
+
+<!-- LOGIN -->
+<div id="login" class="flex items-center justify-center h-full">
+	<div class="bg-white dark:bg-gray-800 p-6 rounded shadow w-80 space-y-3">
+		<h2 class="text-xl font-bold text-center">Chat Login</h2>
+		<input id="user" placeholder="username" class="w-full border p-2 rounded text-black">
+		<input id="pass" type="password" placeholder="password" class="w-full border p-2 rounded text-black">
+		<button onclick="login()" class="w-full bg-blue-500 text-white p-2 rounded">
+			Login
+		</button>
+		<button onclick="register()" class="w-full bg-gray-500 text-white p-2 rounded">
+			Register
+		</button>
+	</div>
+</div>
+
+<!-- CHAT -->
+<div id="chat" class="hidden h-full flex">
+	<!-- SIDEBAR -->
+	<div id="sidebar" class="fixed md:relative z-20 w-64 h-full bg-gray-200 dark:bg-gray-800 p-3 space-y-4 overflow-y-auto hidden md:block">
+		<!-- ROOM -->
+		<div class="flex justify-between items-center">
+			<div class="flex items-center font-bold gap-2">
+				<!-- LOGOUT -->
+				<div class="relative group inline-block">
+					<button onclick="logout()" class="text-red-500 hover:text-red-600">
+						<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
+							<path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6A2.25 2.25 0 005.25 5.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15"/>
+							<path stroke-linecap="round" stroke-linejoin="round" d="M18 12H9m0 0l3-3m-3 3l3 3"/>
+						</svg>
+					</button>
+					<span class="absolute left-0 top-10 -translate-y-1/2 bg-gray-800 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition whitespace-nowrap">
+						Logout
+					</span>
+				</div>
+				<span>Room:</span>
+			</div>
+			<button onclick="closeSidebar()" class="md:hidden text-xl">✖</button>
+		</div>
+		<div id="roomlist" class="space-y-2"></div>
+		<input id="newroom" placeholder="new room" class="w-full p-1 text-black">
+		<button onclick="createRoom()" class="w-full bg-green-500 text-white p-1 rounded">
+			Create
+		</button>
+		<hr>
+		<!-- ONLINE -->
+		<h3 class="font-bold">Online</h3>
+		<div id="onlineUsers" class="text-sm space-y-1"></div>
+		<hr>
+		<!-- ADMIN -->
+		<div id="adminToggle" class="hidden space-y-2">
+			<h3 class="font-bold text-red-400">Admin</h3>
+			<button onclick="deleteSelected()" class="w-full bg-red-500 text-white p-1 rounded">
+				Delete Msg
+			</button>
+			<button onclick="clearRoom()" class="w-full bg-red-600 text-white p-1 rounded">
+				Clear Room
+			</button>
+			<button onclick="deleteRoom()" class="w-full bg-red-700 text-white p-1 rounded">
+				Delete Room
+			</button>
+		</div>
+	</div>
+	
+	<!-- CHAT AREA -->
+	<div class="flex flex-col flex-1 h-full">
+		<!-- HEADER -->
+		<div class="bg-gray-300 dark:bg-gray-700 p-3 flex items-center gap-2">
+			<button onclick="openSidebar()" class="md:hidden text-xl">
+				☰
+			</button>
+			<div id="roomTitle" class="font-bold">
+				Select Room
+			</div>
+			<button onclick="toggleTheme()" class="ml-auto">
+				🌙
+			</button>
+		</div>
+		<!-- MESSAGES -->
+		<div id="messages" class="flex-1 overflow-y-auto p-4 space-y-2"></div>
+		<!-- INPUT -->
+		<div class="p-3 flex gap-2 bg-gray-200 dark:bg-gray-800">
+			<input id="msg" placeholder="message" class="flex-1 border p-2 rounded text-black">
+			<button onclick="send()" class="bg-blue-500 text-white px-4 rounded">
+				Send
+			</button>
+		</div>
+	</div>
+</div>
+
+<!-- SCRIPT -->
+<script>
+// CONFIG
+const API="https://chatroom.ciu.workers.dev/api"
+let token=null
+let currentRoom=null
+let currentRoomId=null
+let isAdmin=false
+
+// TOGGLE THEME
+function toggleTheme(){ document.documentElement.classList.toggle("dark") }
+
+// OPEN SIDEBAR
+function openSidebar(){ document.getElementById("sidebar").classList.remove("hidden") }
+
+// CLOSE SIDEBAR
+function closeSidebar(){ document.getElementById("sidebar").classList.add("hidden") }
+
+// REGISTER
+async function register(){
+	const user=document.getElementById("user").value
+	const password=document.getElementById("pass").value
+	await fetch(API+"/register",{
+		method:"POST",
+		headers:{"Content-Type":"application/json"},
+		body:JSON.stringify({user,password})
+	})
+	alert("registered")
+}
+
+// LOGIN
+async function login(){
+	const user=document.getElementById("user").value
+	const password=document.getElementById("pass").value
+	const r=await fetch(API+"/login",{
+		method:"POST",
+		headers:{"Content-Type":"application/json"},
+		body:JSON.stringify({user,password})
+	})
+	const d=await r.json()
+	if(d.error){
+		alert("Login salah")
+		return
+	}
+	token=d.token
+	document.getElementById("login").classList.add("hidden")
+	document.getElementById("chat").classList.remove("hidden")
+	loadRooms()
+	loadMessages()
+	loadOnline()
+}
+
+// CEK ADMIN
+async function checkAdmin(){
+	const r=await fetch(API+"/me",{ headers:{Authorization:"Bearer "+token}
+})
+const u=await r.json()
+	if(u.flag==="admin"){
+		isAdmin=true
+		document.getElementById("adminToggle").classList.remove("hidden")
+	}
+}
+
+// LOAD ROOM
+async function loadRooms(){
+	const r=await fetch(API+"/room")
+	const rooms=await r.json()
+	const div=document.getElementById("roomlist")
+	div.innerHTML=""
+	rooms.forEach(room=>{
+		const b=document.createElement("button")
+		b.className="block w-full text-left p-2 bg-gray-300 dark:bg-gray-700 rounded"
+		b.innerText=room.room
+		b.onclick=()=>joinRoom(room.id,room.room)
+		div.appendChild(b)
+	})
+}
+
+// JOIN ROOM
+function joinRoom(id,name){
+	currentRoom=name
+	currentRoomId=id
+	document.getElementById("roomTitle").innerText=name
+	loadMessages()
+	closeSidebar()
+}
+
+// CREATE ROOM
+async function createRoom(){
+	const room=document.getElementById("newroom").value
+	await fetch(API+"/room",{
+		method:"POST",
+		headers:{
+			"Content-Type":"application/json",
+			Authorization:"Bearer "+token
+		},
+		body:JSON.stringify({room})
+	})
+	loadRooms()
+}
+
+// BB CODE
+function bbcode(t){
+	t=t.replace(/\[b\](.*?)\[\/b\]/gi,"<b>$1</b>")
+	t=t.replace(/\[i\](.*?)\[\/i\]/gi,"<i>$1</i>")
+	t=t.replace(/\[url=(.*?)\](.*?)\[\/url\]/gi,'<a href="$1" target="_blank" class="text-blue-400">$2</a>')
+	return t
+}
+
+// LOAD MESSAGES
+async function loadMessages(){
+	if(!currentRoom)return
+	const r=await fetch(API+"/messages")
+	const msgs=await r.json()
+	const box=document.getElementById("messages")
+	box.innerHTML=""
+	msgs
+	.filter(m=>m.room===currentRoom)
+	.reverse()
+	.forEach(m=>{
+		const d=document.createElement("div")
+		let check=""
+		if(isAdmin){
+			check="<input type='checkbox' class='msgcheck mr-2' value='"+m.id+"'>"
+		}
+		d.innerHTML=`
+			<div class="flex gap-2">
+				${check}
+				<div class="bg-white dark:bg-gray-700 p-2 rounded shadow max-w-xl">
+					<div class="text-xs text-blue-400">${m.user}</div>
+					<div>${bbcode(m.messages)}</div>
+				</div>
+			</div>
+		`
+		box.appendChild(d)
+	})
+	box.scrollTop=box.scrollHeight
+}
+
+// SEND
+async function send(){
+	const messages=document.getElementById("msg").value
+	if(!messages)return
+	await fetch(API+"/messages",{
+		method:"POST",
+		headers:{
+			"Content-Type":"application/json",
+			Authorization:"Bearer "+token
+		},
+		body:JSON.stringify({
+			room:currentRoom,
+			messages
+		})
+	})
+	document.getElementById("msg").value=""
+	loadMessages()
+}
+
+// DELETE MESSAGES
+async function deleteSelected(){
+	const checks=document.querySelectorAll(".msgcheck:checked")
+	const ids=[...checks].map(c=>parseInt(c.value))
+	await fetch(API+"/messages",{
+		method:"DELETE",
+		headers:{
+			"Content-Type":"application/json",
+			Authorization:"Bearer "+token
+		},
+		body:JSON.stringify({ids})
+	})
+	loadMessages()
+}
+
+// CLEAR ROOM
+async function clearRoom(){
+	await fetch(API+"/room/"+currentRoomId+"/clear",{
+		method:"DELETE",
+		headers:{Authorization:"Bearer "+token}
+	})
+	loadMessages()
+}
+
+// DELETE ROOM
+async function deleteRoom(){
+	await fetch(API+"/room/"+currentRoomId,{
+		method:"DELETE",
+		headers:{Authorization:"Bearer "+token}
+	})
+	loadRooms()
+}
+
+// LOAD ONLINE
+async function loadOnline(){
+	const r=await fetch(API+"/user")
+	const users=await r.json()
+	const div=document.getElementById("onlineUsers")
+	div.innerHTML=""
+	users.forEach(u=>{
+		const d=document.createElement("div")
+		d.innerHTML="🟢 "+u.user
+		div.appendChild(d)
+	})
+}
+
+// INTEVAL
+setInterval(loadMessages,3000)
+setInterval(loadOnline,5000)
+
+// LOGOUT
+function logout(){
+	token=null
+	localStorage.removeItem("token")
+	document.getElementById("chat").classList.add("hidden")
+	document.getElementById("login").classList.remove("hidden")
+}
+</script>
+</body>
+</html>
